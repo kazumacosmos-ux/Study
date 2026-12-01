@@ -1025,83 +1025,84 @@ function renderHome(content) {
 // --------------------------------------
 
 const CALENDAR_CATEGORY_STYLE_CLASSES = ["event-blue", "event-green", "event-purple", "event-red", "event-orange", "event-pink"];
+const CALENDAR_CATEGORY_DEFAULT_COLORS = ["#8db7f4", "#8bc99a", "#b99be5", "#e9a0a0", "#e9b36f", "#e9a8c8"];
 
 function ensureCalendarCategories() {
-  const defaults = [
-    "授業・通常予定", "小テスト・定期テスト", "行事・イベント",
-    "休校・休み", "その他", "部活動関係"
-  ];
+  const defaults = ["授業・通常予定", "小テスト・定期テスト", "行事・イベント", "休校・休み", "その他", "部活動関係"];
   if (!Array.isArray(appData.calendarCategories) || !appData.calendarCategories.length) {
-    appData.calendarCategories = defaults.map((name, index) => ({ name, colorClass: CALENDAR_CATEGORY_STYLE_CLASSES[index] }));
+    appData.calendarCategories = defaults.map((name, index) => ({ name, color: CALENDAR_CATEGORY_DEFAULT_COLORS[index] }));
   } else {
     appData.calendarCategories = appData.calendarCategories.map((item, index) => {
-      if (typeof item === "string") return { name: item, colorClass: CALENDAR_CATEGORY_STYLE_CLASSES[index % CALENDAR_CATEGORY_STYLE_CLASSES.length] };
-      return {
-        name: String(item?.name || "").trim(),
-        colorClass: CALENDAR_CATEGORY_STYLE_CLASSES.includes(item?.colorClass)
-          ? item.colorClass
-          : CALENDAR_CATEGORY_STYLE_CLASSES[index % CALENDAR_CATEGORY_STYLE_CLASSES.length]
-      };
-    }).filter(item => item.name)
-      .filter((item, index, list) => list.findIndex(other => other.name === item.name) === index);
+      const legacyClass = typeof item === "object" && CALENDAR_CATEGORY_STYLE_CLASSES.includes(item?.colorClass) ? item.colorClass : "";
+      const legacyIndex = legacyClass ? CALENDAR_CATEGORY_STYLE_CLASSES.indexOf(legacyClass) : index % CALENDAR_CATEGORY_DEFAULT_COLORS.length;
+      const color = typeof item === "object" && /^#[0-9a-fA-F]{6}$/.test(item?.color || "") ? item.color : CALENDAR_CATEGORY_DEFAULT_COLORS[legacyIndex];
+      return { name: String(typeof item === "string" ? item : item?.name || "").trim(), color };
+    }).filter(item => item.name).filter((item, index, list) => list.findIndex(other => other.name === item.name) === index);
   }
 }
 
-function getCategoryStyle(category) {
+function calendarCategoryColor(category) {
   ensureCalendarCategories();
-  return appData.calendarCategories.find(item => item.name === category)?.colorClass || "event-blue";
+  return appData.calendarCategories.find(item => item.name === category)?.color || "#8db7f4";
+}
+
+function calendarCategoryTint(category) {
+  const hex = calendarCategoryColor(category).replace("#", "");
+  const rgb = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16));
+  return `#${rgb.map(value => Math.round(value * 0.22 + 255 * 0.78).toString(16).padStart(2, "0")).join("")}`;
 }
 
 function renderCalendarCategoryManager() {
   ensureCalendarCategories();
   return `
-    <details class="calendar-category-manager">
-      <summary>カテゴリーを管理</summary>
-      <p class="muted">追加・名前の変更・削除・並び替えができます。並び順は予定の入力画面にも反映されます。</p>
-      <form class="calendar-category-add-form" onsubmit="addCalendarCategory(event)">
-        <input id="calendar-category-new-name" type="text" maxlength="24" placeholder="新しいカテゴリー名" required>
-        <button type="submit" class="secondary-button">追加</button>
+    <section class="card daily-tag-manager calendar-category-manager">
+      <h3 class="card-title">カテゴリー管理</h3>
+      <p class="muted">カテゴリー名と色を変更できます。並び順は予定の入力画面にも反映されます。</p>
+      <form id="calendar-category-add-form" class="daily-tag-add-form" onsubmit="addCalendarCategory(event)">
+        <label>新しいカテゴリー<input id="calendar-category-new-name" type="text" maxlength="24" placeholder="例：行事" required></label>
+        <label>色<input id="calendar-category-new-color" type="color" value="#8295e5"></label>
+        <button type="submit" class="secondary-button">カテゴリーを追加</button>
       </form>
-      <div class="calendar-category-list">
+      <div class="daily-tag-list calendar-category-list">
         ${appData.calendarCategories.map((category, index) => `
-          <div class="calendar-category-row">
-            <span class="event-color-mark ${category.colorClass}"></span>
-            <input id="calendar-category-name-${index}" type="text" maxlength="24" value="${escapeHTML(category.name)}" aria-label="カテゴリー名">
-            <button type="button" class="secondary-button" onclick="moveCalendarCategory(${index}, -1)" ${index === 0 ? "disabled" : ""}>↑</button>
-            <button type="button" class="secondary-button" onclick="moveCalendarCategory(${index}, 1)" ${index === appData.calendarCategories.length - 1 ? "disabled" : ""}>↓</button>
-            <button type="button" class="secondary-button" onclick="renameCalendarCategory(${index})">保存</button>
+          <div class="daily-tag-row calendar-category-row" data-category-index="${index}">
+            <input class="calendar-category-edit-name" type="text" maxlength="24" value="${escapeHTML(category.name)}" aria-label="カテゴリー名">
+            <input class="calendar-category-edit-color" type="color" value="${category.color}" aria-label="カテゴリーの色">
+            <button type="button" class="secondary-button" onclick="moveCalendarCategory(${index}, -1)" ${index === 0 ? "disabled" : ""} aria-label="上へ">↑</button>
+            <button type="button" class="secondary-button" onclick="moveCalendarCategory(${index}, 1)" ${index === appData.calendarCategories.length - 1 ? "disabled" : ""} aria-label="下へ">↓</button>
+            <button type="button" class="secondary-button" onclick="saveCalendarCategory(${index})">保存</button>
             <button type="button" class="danger-button" onclick="deleteCalendarCategory(${index})">削除</button>
           </div>
         `).join("")}
       </div>
-    </details>
+    </section>
   `;
 }
 
 function addCalendarCategory(event) {
   event.preventDefault();
   ensureCalendarCategories();
-  const input = document.getElementById("calendar-category-new-name");
-  const name = input?.value.trim();
+  const name = document.getElementById("calendar-category-new-name")?.value.trim();
+  const color = document.getElementById("calendar-category-new-color")?.value || "#8295e5";
   if (!name) return;
   if (appData.calendarCategories.some(item => item.name.toLowerCase() === name.toLowerCase())) return alert("同じカテゴリー名がすでにあるで。");
-  const used = appData.calendarCategories.map(item => item.colorClass);
-  const colorClass = CALENDAR_CATEGORY_STYLE_CLASSES.find(value => !used.includes(value)) || CALENDAR_CATEGORY_STYLE_CLASSES[appData.calendarCategories.length % CALENDAR_CATEGORY_STYLE_CLASSES.length];
-  appData.calendarCategories.push({ name, colorClass });
+  appData.calendarCategories.push({ name, color });
   saveData();
   renderCalendar(document.getElementById("page-content"));
 }
 
-function renameCalendarCategory(index) {
+function saveCalendarCategory(index) {
   ensureCalendarCategories();
-  const input = document.getElementById(`calendar-category-name-${index}`);
-  const name = input?.value.trim();
-  if (!name) return alert("カテゴリー名を入力してな。");
+  const row = document.querySelector(`.calendar-category-row[data-category-index="${index}"]`);
   const category = appData.calendarCategories[index];
-  if (!category) return;
+  if (!row || !category) return;
+  const name = row.querySelector(".calendar-category-edit-name")?.value.trim();
+  const color = row.querySelector(".calendar-category-edit-color")?.value;
+  if (!name) return alert("カテゴリー名を入力してな。");
   if (appData.calendarCategories.some((item, i) => i !== index && item.name.toLowerCase() === name.toLowerCase())) return alert("同じカテゴリー名がすでにあるで。");
   const oldName = category.name;
   category.name = name;
+  if (/^#[0-9a-fA-F]{6}$/.test(color || "")) category.color = color;
   appData.events.forEach(item => { if (item.category === oldName) item.category = name; });
   saveData();
   renderCalendar(document.getElementById("page-content"));
@@ -1179,7 +1180,7 @@ function renderCalendar(content) {
       ${body}
 
       <div class="calendar-legend">
-        ${appData.calendarCategories.map(category => `<span><i class="${category.colorClass.replace("event-", "legend-")}"></i>${escapeHTML(category.name)}</span>`).join("")}
+        ${appData.calendarCategories.map(category => `<span><i style="background:${calendarCategoryTint(category.name)}"></i>${escapeHTML(category.name)}</span>`).join("")}
       </div>
 
       ${renderCalendarCategoryManager()}
@@ -1367,11 +1368,11 @@ function renderMonthView(year, month) {
       return `
         <button
           type="button"
-          class="month-event-bar ${getCategoryStyle(item.category)}
+          class="month-event-bar
             ${continuesBefore ? "continues-before" : ""}
             ${continuesAfter ? "continues-after" : ""}"
           data-event-id="${item.id}"
-          style="grid-column: ${startIndex + 1} / span ${span}; grid-row: ${laneIndex + 1};"
+          style="grid-column: ${startIndex + 1} / span ${span}; grid-row: ${laneIndex + 1}; background:${calendarCategoryTint(item.category)};"
           onclick="handleMonthEventClick(event, ${item.id}, '${weekDates[startIndex]}')"
           title="${escapeHTML(item.title)}">
           ${escapeHTML(item.title)}
@@ -1465,7 +1466,8 @@ function renderDayColumn(date) {
       </button>
 
       ${events.some(item => !isClosureEvent(item)) ? events.filter(item => !isClosureEvent(item)).map(item => `
-        <button class="calendar-event ${getCategoryStyle(item.category)}"
+        <button class="calendar-event"
+          style="background:${calendarCategoryTint(item.category)}"
           onclick="openCalendarDay('${dateKey}')">
           ${escapeHTML(item.title)}
         </button>
@@ -1593,7 +1595,7 @@ function renderCalendarDay() {
       <div class="item-list">
         ${events.length ? events.map(item => `
           <button class="event-detail-row" onclick="openEventDetail(${item.id})">
-            <span class="event-color-mark ${getCategoryStyle(item.category)}"></span>
+            <span class="event-color-mark" style="background:${calendarCategoryColor(item.category)}"></span>
             <span class="event-detail-title">${escapeHTML(item.title || "休み")}</span>
             <span class="muted">›</span>
           </button>
@@ -1737,7 +1739,7 @@ function renderEventForm() {
                   ${item
                     ? (item.category === category.name ? "checked" : "")
                     : (index === 0 ? "checked" : "")}>
-                <span class="event-category-chip ${category.colorClass}">
+                <span class="event-category-chip" style="background:${calendarCategoryTint(category.name)}">
                   ${escapeHTML(category.name)}
                 </span>
               </label>
@@ -1922,7 +1924,7 @@ function renderEventDetail() {
       </button>
 
       <div class="event-detail-main">
-        <span class="event-color-mark large ${getCategoryStyle(item.category)}"></span>
+        <span class="event-color-mark large" style="background:${calendarCategoryColor(item.category)}"></span>
 
         <div>
           <div class="muted">${escapeHTML(item.category || "その他")}</div>

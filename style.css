@@ -2729,3 +2729,27 @@ textarea:focus {
     flex: 1 1 calc(100% - 24px);
   }
 }
+
+
+/* カレンダーカテゴリー管理：1日の記録のタグ管理と同じ編集UI */
+.calendar-category-manager { margin-top: 16px; }
+.calendar-category-manager .calendar-category-row {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 54px auto auto auto auto;
+  align-items: center;
+  gap: 8px;
+}
+.calendar-category-manager .calendar-category-row input[type="text"] {
+  width: 100%; min-width: 0; padding: 9px 10px;
+  border: 1px solid #dfe3ec; border-radius: 8px; font: inherit;
+}
+.calendar-category-manager .calendar-category-row input[type="color"] {
+  width: 100%; height: 40px; padding: 3px;
+}
+.calendar-category-manager .calendar-category-row button { padding: 9px 8px; white-space: nowrap; }
+@media (max-width: 700px) {
+  .calendar-category-manager .calendar-category-row {
+    grid-template-columns: minmax(0,1fr) 44px auto auto; gap: 5px;
+  }
+  .calendar-category-manager .calendar-category-row button { padding: 8px 7px; font-size: 11px; }
+}

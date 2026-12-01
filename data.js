@@ -2,6 +2,14 @@
 
 const studyData = {
   events: [],
+  calendarCategories: [
+    { name: "授業・通常予定", colorClass: "event-blue" },
+    { name: "小テスト・定期テスト", colorClass: "event-green" },
+    { name: "行事・イベント", colorClass: "event-purple" },
+    { name: "休校・休み", colorClass: "event-red" },
+    { name: "その他", colorClass: "event-orange" },
+    { name: "部活動関係", colorClass: "event-pink" }
+  ],
   tasks: [],
   todos: [],
   dailyRecords: {},
@@ -46,6 +54,7 @@ const StudyStorage = {
 
         return {
           events: Array.isArray(parsed.events) ? parsed.events : [],
+          calendarCategories: Array.isArray(parsed.calendarCategories) ? parsed.calendarCategories : JSON.parse(JSON.stringify(studyData.calendarCategories)),
           tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
           todos: Array.isArray(parsed.todos) ? parsed.todos : [],
           dailyRecords: parsed.dailyRecords && typeof parsed.dailyRecords === "object" ? parsed.dailyRecords : {},
@@ -72,6 +81,7 @@ const StudyStorage = {
       // 旧機能のデータは除外し、現在使用する記録データを保存
       const cleanData = {
         events: data.events || [],
+        calendarCategories: data.calendarCategories || studyData.calendarCategories,
         tasks: data.tasks || [],
         todos: data.todos || [],
         dailyRecords: data.dailyRecords || {},

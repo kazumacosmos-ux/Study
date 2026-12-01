@@ -2654,3 +2654,78 @@ textarea:focus {
     transition-duration: 0.01ms;
   }
 }
+
+
+/* カレンダーカテゴリー管理 */
+.calendar-category-manager {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line, #e9ecf3);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.calendar-category-manager > summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: #30394d;
+}
+
+.calendar-category-manager > .muted {
+  margin: 10px 0;
+  font-size: 12px;
+}
+
+.calendar-category-add-form {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.calendar-category-add-form input,
+.calendar-category-row input {
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid #dfe3ec;
+  border-radius: 8px;
+  font: inherit;
+}
+
+.calendar-category-add-form input {
+  flex: 1;
+}
+
+.calendar-category-list {
+  display: grid;
+  gap: 8px;
+}
+
+.calendar-category-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.calendar-category-row input {
+  flex: 1;
+  width: 100px;
+}
+
+.calendar-category-row .event-color-mark {
+  flex: 0 0 12px;
+}
+
+.calendar-category-row button {
+  padding: 7px 9px;
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .calendar-category-row {
+    flex-wrap: wrap;
+  }
+  .calendar-category-row input {
+    flex: 1 1 calc(100% - 24px);
+  }
+}

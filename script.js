@@ -249,6 +249,7 @@ function normalizeStudyData(value) {
   const timetable = source.timetable || {};
   return {
     events: Array.isArray(source.events) ? source.events : [],
+    calendarCategories: Array.isArray(source.calendarCategories) ? source.calendarCategories : defaults.calendarCategories,
     tasks: Array.isArray(source.tasks) ? source.tasks : [],
     todos: Array.isArray(source.todos) ? source.todos : [],
     dailyRecords: source.dailyRecords && typeof source.dailyRecords === "object" ? source.dailyRecords : {},
@@ -888,6 +889,12 @@ function renderHome(content) {
   const todayTimetable = timetableEnabled
     ? getTimetableForDate(today).filter(item => item.subject && item.subject.trim())
     : [];
+  const tomorrowDate = parseDate(today);
+  tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+  const tomorrow = dateString(tomorrowDate);
+  const tomorrowTimetable = timetableEnabled
+    ? getTimetableForDate(tomorrow).filter(item => item.subject && item.subject.trim())
+    : [];
 
   const todayDueCard = todayDueTasks.length ? `
     <div class="card">
@@ -917,6 +924,21 @@ function renderHome(content) {
             <span class="today-timetable-subject">${escapeHTML(item.subject)}</span>
           </div>
         `).join("") : `<p class="muted">本日の授業はありません。</p>`}
+      </div>
+    </div>
+  ` : "";
+
+  const tomorrowTimetableCard = timetableEnabled ? `
+    <div class="card wide">
+      <h2 class="card-title">明日の時間割</h2>
+      <div class="today-timetable-list">
+        ${tomorrowTimetable.length ? tomorrowTimetable.map(item => `
+          <div class="list-item today-timetable-item">
+            <strong>${item.period}限</strong>
+            ${item.changed ? `<span class="tag today-timetable-changed">変更</span>` : ""}
+            <span class="today-timetable-subject">${escapeHTML(item.subject)}</span>
+          </div>
+        `).join("") : `<p class="muted">明日の授業はありません。</p>`}
       </div>
     </div>
   ` : "";
@@ -990,6 +1012,7 @@ function renderHome(content) {
     <div class="dashboard-grid">
       ${todayDueCard}
       ${timetableCard}
+      ${tomorrowTimetableCard}
       ${todoCard}
       ${todayEventsCard}
       ${upcomingTasksCard}
@@ -1001,20 +1024,111 @@ function renderHome(content) {
 // カレンダー
 // --------------------------------------
 
-function getCategoryStyle(category) {
-  const styles = {
-    "授業・通常予定": "event-blue",
-    "小テスト・定期テスト": "event-green",
-    "行事・イベント": "event-purple",
-    "休校・休み": "event-red",
-    "その他": "event-orange",
-    "部活動関係": "event-pink"
-  };
+const CALENDAR_CATEGORY_STYLE_CLASSES = ["event-blue", "event-green", "event-purple", "event-red", "event-orange", "event-pink"];
 
-  return styles[category] || "event-blue";
+function ensureCalendarCategories() {
+  const defaults = [
+    "授業・通常予定", "小テスト・定期テスト", "行事・イベント",
+    "休校・休み", "その他", "部活動関係"
+  ];
+  if (!Array.isArray(appData.calendarCategories) || !appData.calendarCategories.length) {
+    appData.calendarCategories = defaults.map((name, index) => ({ name, colorClass: CALENDAR_CATEGORY_STYLE_CLASSES[index] }));
+  } else {
+    appData.calendarCategories = appData.calendarCategories.map((item, index) => {
+      if (typeof item === "string") return { name: item, colorClass: CALENDAR_CATEGORY_STYLE_CLASSES[index % CALENDAR_CATEGORY_STYLE_CLASSES.length] };
+      return {
+        name: String(item?.name || "").trim(),
+        colorClass: CALENDAR_CATEGORY_STYLE_CLASSES.includes(item?.colorClass)
+          ? item.colorClass
+          : CALENDAR_CATEGORY_STYLE_CLASSES[index % CALENDAR_CATEGORY_STYLE_CLASSES.length]
+      };
+    }).filter(item => item.name)
+      .filter((item, index, list) => list.findIndex(other => other.name === item.name) === index);
+  }
 }
 
+function getCategoryStyle(category) {
+  ensureCalendarCategories();
+  return appData.calendarCategories.find(item => item.name === category)?.colorClass || "event-blue";
+}
+
+function renderCalendarCategoryManager() {
+  ensureCalendarCategories();
+  return `
+    <details class="calendar-category-manager">
+      <summary>カテゴリーを管理</summary>
+      <p class="muted">追加・名前の変更・削除・並び替えができます。並び順は予定の入力画面にも反映されます。</p>
+      <form class="calendar-category-add-form" onsubmit="addCalendarCategory(event)">
+        <input id="calendar-category-new-name" type="text" maxlength="24" placeholder="新しいカテゴリー名" required>
+        <button type="submit" class="secondary-button">追加</button>
+      </form>
+      <div class="calendar-category-list">
+        ${appData.calendarCategories.map((category, index) => `
+          <div class="calendar-category-row">
+            <span class="event-color-mark ${category.colorClass}"></span>
+            <input id="calendar-category-name-${index}" type="text" maxlength="24" value="${escapeHTML(category.name)}" aria-label="カテゴリー名">
+            <button type="button" class="secondary-button" onclick="moveCalendarCategory(${index}, -1)" ${index === 0 ? "disabled" : ""}>↑</button>
+            <button type="button" class="secondary-button" onclick="moveCalendarCategory(${index}, 1)" ${index === appData.calendarCategories.length - 1 ? "disabled" : ""}>↓</button>
+            <button type="button" class="secondary-button" onclick="renameCalendarCategory(${index})">保存</button>
+            <button type="button" class="danger-button" onclick="deleteCalendarCategory(${index})">削除</button>
+          </div>
+        `).join("")}
+      </div>
+    </details>
+  `;
+}
+
+function addCalendarCategory(event) {
+  event.preventDefault();
+  ensureCalendarCategories();
+  const input = document.getElementById("calendar-category-new-name");
+  const name = input?.value.trim();
+  if (!name) return;
+  if (appData.calendarCategories.some(item => item.name.toLowerCase() === name.toLowerCase())) return alert("同じカテゴリー名がすでにあるで。");
+  const used = appData.calendarCategories.map(item => item.colorClass);
+  const colorClass = CALENDAR_CATEGORY_STYLE_CLASSES.find(value => !used.includes(value)) || CALENDAR_CATEGORY_STYLE_CLASSES[appData.calendarCategories.length % CALENDAR_CATEGORY_STYLE_CLASSES.length];
+  appData.calendarCategories.push({ name, colorClass });
+  saveData();
+  renderCalendar(document.getElementById("page-content"));
+}
+
+function renameCalendarCategory(index) {
+  ensureCalendarCategories();
+  const input = document.getElementById(`calendar-category-name-${index}`);
+  const name = input?.value.trim();
+  if (!name) return alert("カテゴリー名を入力してな。");
+  const category = appData.calendarCategories[index];
+  if (!category) return;
+  if (appData.calendarCategories.some((item, i) => i !== index && item.name.toLowerCase() === name.toLowerCase())) return alert("同じカテゴリー名がすでにあるで。");
+  const oldName = category.name;
+  category.name = name;
+  appData.events.forEach(item => { if (item.category === oldName) item.category = name; });
+  saveData();
+  renderCalendar(document.getElementById("page-content"));
+}
+
+function deleteCalendarCategory(index) {
+  ensureCalendarCategories();
+  const category = appData.calendarCategories[index];
+  if (!category) return;
+  if (category.name === "その他") return alert("「その他」は削除できへんで。");
+  if (!confirm(`カテゴリー「${category.name}」を削除する？\\nこのカテゴリーが設定されている予定は「その他」に変更されるで。`)) return;
+  appData.calendarCategories.splice(index, 1);
+  appData.events.forEach(item => { if (item.category === category.name) item.category = "その他"; });
+  saveData();
+  renderCalendar(document.getElementById("page-content"));
+}
+
+function moveCalendarCategory(index, direction) {
+  ensureCalendarCategories();
+  const next = index + direction;
+  if (next < 0 || next >= appData.calendarCategories.length) return;
+  [appData.calendarCategories[index], appData.calendarCategories[next]] = [appData.calendarCategories[next], appData.calendarCategories[index]];
+  saveData();
+  renderCalendar(document.getElementById("page-content"));
+}
 function renderCalendar(content) {
+  ensureCalendarCategories();
   const year = calendarDate.getFullYear();
   const month = calendarDate.getMonth();
 
@@ -1065,13 +1179,10 @@ function renderCalendar(content) {
       ${body}
 
       <div class="calendar-legend">
-        <span><i class="legend-blue"></i>通常予定</span>
-        <span><i class="legend-green"></i>テスト</span>
-        <span><i class="legend-purple"></i>行事</span>
-        <span><i class="legend-red"></i>休み</span>
-        <span><i class="legend-orange"></i>その他</span>
-        <span><i class="legend-pink"></i>部活動</span>
+        ${appData.calendarCategories.map(category => `<span><i class="${category.colorClass.replace("event-", "legend-")}"></i>${escapeHTML(category.name)}</span>`).join("")}
       </div>
+
+      ${renderCalendarCategoryManager()}
 
       <div class="calendar-add-area">
         <button class="primary-button" onclick="openEventForm()">＋ 予定を追加</button>
@@ -1528,14 +1639,8 @@ function renderEventForm() {
     return;
   }
 
-  const categories = [
-    "授業・通常予定",
-    "小テスト・定期テスト",
-    "行事・イベント",
-    "休校・休み",
-    "その他",
-    "部活動関係"
-  ];
+  ensureCalendarCategories();
+  const categories = appData.calendarCategories.slice();
 
   const startDate = item ? getEventStart(item) : selectedDate;
   const endDate = item ? getEventEnd(item) : selectedDate;
@@ -1628,12 +1733,12 @@ function renderEventForm() {
                 <input
                   type="radio"
                   name="category"
-                  value="${category}"
+                  value="${escapeHTML(category.name)}"
                   ${item
-                    ? (item.category === category ? "checked" : "")
+                    ? (item.category === category.name ? "checked" : "")
                     : (index === 0 ? "checked" : "")}>
-                <span class="event-category-chip ${getCategoryStyle(category)}">
-                  ${category}
+                <span class="event-category-chip ${category.colorClass}">
+                  ${escapeHTML(category.name)}
                 </span>
               </label>
             `).join("")}
@@ -2546,6 +2651,14 @@ function dailyEntryDateRange(start, end, recordDate) {
   return `${dailyDateShort(startDate)} ${dailyMinutesToTime(start)} 〜 ${dailyDateShort(endDate)} ${dailyMinutesToTime(end)}`;
 }
 
+function dailyInputDateRange(start, end, selectedDate, mode) {
+  const crossesMidnight = end < start;
+  if (crossesMidnight && mode !== "edit") {
+    return `${dailyDateShort(selectedDate)} ${dailyMinutesToTime(start)} 〜 ${dailyDateShort(dailyDateOffset(selectedDate, 1))} ${dailyMinutesToTime(end)}`;
+  }
+  return dailyEntryDateRange(start, end, selectedDate);
+}
+
 function dailyFormatDuration(minutes) {
   const value = Math.max(0, Math.round(Number(minutes) || 0));
   if (!value) return "0分";
@@ -2720,7 +2833,7 @@ function dailyRenderEntryForm(mode, entry = null, startValue = "08:00") {
       <span>〜</span>
       <label>終了時刻<input id="daily-entry-end" type="time" step="300" value="${escapeHTML(end === "24:00" ? "00:00" : end)}" required></label>
     </div>
-    <p id="daily-entry-date-range" class="muted">${dailyEntryDateRange(dailyTimeToMinutes(start), dailyTimeToMinutes(end, true), dailyRecordDate)}</p>
+    <p id="daily-entry-date-range" class="muted">${dailyInputDateRange(dailyTimeToMinutes(start), dailyTimeToMinutes(end, true), dailyRecordDate, mode)}</p>
     <label class="daily-entry-tag-label">タグ<select id="daily-entry-tag" required>${dailyTagOptions(selectedTag, entry)}</select></label>
     <div class="daily-entry-form-actions"><button type="submit" class="primary-button" ${appData.dailyTags.length ? "" : "disabled"}>${isEdit ? "変更を保存" : "予定を登録"}</button>${isEdit ? `<button type="button" class="danger-button" data-action="delete-current-entry">削除</button>` : ""}</div>
     <p class="muted">例：23:00〜06:00のように終了時刻が開始時刻より早い場合は翌日扱い。24:00も入力できるよ。</p>
@@ -3023,7 +3136,7 @@ function renderDailyRecord(content) {
       const end = dailyTimeToMinutes(document.getElementById("daily-entry-end").value, true);
       const label = document.getElementById("daily-entry-date-range");
       if (label && Number.isFinite(start) && Number.isFinite(end)) {
-        label.textContent = dailyEntryDateRange(start, end, dailyRecordDate);
+        label.textContent = dailyInputDateRange(start, end, dailyRecordDate, entryForm.dataset.mode);
       }
     };
     document.getElementById("daily-entry-start").addEventListener("change", updateEntryDateRange);
@@ -3035,14 +3148,17 @@ function renderDailyRecord(content) {
     if (start === 0 && end === 0) end = 1440;
     const tagId = document.getElementById("daily-entry-tag").value;
     if (!Number.isFinite(start) || !Number.isFinite(end) || end === start) return alert("時刻を選択してな。終了が開始より早い場合は翌日扱いになるで。");
+    const isEditing = dailyEntryFormState?.mode === "edit";
+    const recordDate = !isEditing && end < start ? dailyDateOffset(dailyRecordDate, 1) : dailyRecordDate;
+    const target = dailyGetRecord(recordDate);
+    const targetEntries = Array.isArray(target.entries) ? target.entries : [];
     const candidate = { start, end };
-    if (entries.some(item => item.id !== dailyEntryFormState?.entryId && dailyEntriesOverlap(candidate, item))) return alert("ほかの予定と時間が重なってるで。時間を調整してな。");
+    if (targetEntries.some(item => item.id !== (isEditing ? dailyEntryFormState.entryId : "") && dailyEntriesOverlap(candidate, dailyNormalizeEntry(item)))) return alert("ほかの予定と時間が重なってるで。時間を調整してな。");
     if (!appData.dailyTags.some(tag => tag.id === tagId)) return alert("タグを選択してな。");
     const snapshot = dailyTagSnapshot(tagId);
-    const target = dailyGetRecord();
-    const startDate = end < start ? dailyDateOffset(dailyRecordDate, -1) : dailyRecordDate;
-    const endDate = dailyRecordDate;
-    if (dailyEntryFormState?.mode === "edit") {
+    const startDate = end < start ? dailyDateOffset(recordDate, -1) : recordDate;
+    const endDate = recordDate;
+    if (isEditing) {
       target.entries = target.entries.map(item => item.id === dailyEntryFormState.entryId
         ? { id: item.id, start, end, startDate, endDate, ...snapshot }
         : item);
@@ -3050,6 +3166,7 @@ function renderDailyRecord(content) {
       target.entries.push({ id: dailyMakeId("activity"), start, end, startDate, endDate, ...snapshot });
     }
     target.entries.sort((a, b) => a.start - b.start);
+    dailyRecordDate = recordDate;
     dailyEntryFormState = null; saveData(); renderDailyRecord(content);
     });
   }

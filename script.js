@@ -2652,10 +2652,7 @@ function dailyEntryDateRange(start, end, recordDate) {
 }
 
 function dailyInputDateRange(start, end, selectedDate, mode) {
-  const crossesMidnight = end < start;
-  if (crossesMidnight && mode !== "edit") {
-    return `${dailyDateShort(selectedDate)} ${dailyMinutesToTime(start)} 〜 ${dailyDateShort(dailyDateOffset(selectedDate, 1))} ${dailyMinutesToTime(end)}`;
-  }
+  // 記録日は起床日（選択中の日付）。終了が開始より早い場合は開始日を前日にする。
   return dailyEntryDateRange(start, end, selectedDate);
 }
 
@@ -3149,7 +3146,8 @@ function renderDailyRecord(content) {
     const tagId = document.getElementById("daily-entry-tag").value;
     if (!Number.isFinite(start) || !Number.isFinite(end) || end === start) return alert("時刻を選択してな。終了が開始より早い場合は翌日扱いになるで。");
     const isEditing = dailyEntryFormState?.mode === "edit";
-    const recordDate = !isEditing && end < start ? dailyDateOffset(dailyRecordDate, 1) : dailyRecordDate;
+    // 選択中の日付を記録先（起床日）として固定。日付跨ぎなら開始日だけ前日。
+    const recordDate = dailyRecordDate;
     const target = dailyGetRecord(recordDate);
     const targetEntries = Array.isArray(target.entries) ? target.entries : [];
     const candidate = { start, end };

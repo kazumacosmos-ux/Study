@@ -2003,6 +2003,7 @@ function renderTasks(content) {
           <option value="inProgress" ${item.status === "inProgress" ? "selected" : ""}>進行中</option>
           <option value="completed" ${item.status === "completed" ? "selected" : ""}>完了</option>
         </select>
+        <button class="secondary-button" onclick="editTask(${index})">編集</button>
         <button class="secondary-button" onclick="deleteTask(${index})">削除</button>
       </div>
     </div>
@@ -2027,30 +2028,41 @@ function renderTasks(content) {
 }
 
 function addTask() {
-  renderTaskForm();
+  renderTaskForm(null);
 }
 
-function renderTaskForm() {
+function editTask(index) {
+  if (!appData.tasks[index]) return;
+  renderTaskForm(index);
+}
+
+function renderTaskForm(editIndex = null) {
   const content = document.getElementById("page-content");
-  const subjects = [...new Set(appData.tasks.map(task => (task.subject || "").trim()).filter(Boolean))];
+  const task = editIndex === null ? null : appData.tasks[editIndex];
+  if (editIndex !== null && !task) {
+    showPage("tasks");
+    return;
+  }
+  const subjects = [...new Set(appData.tasks.map(item => (item.subject || "").trim()).filter(Boolean))];
+  const noDeadline = task ? (!task.dueDate || task.noDeadline === true) : false;
 
   content.innerHTML = `
     <div class="task-form-page">
       <div class="task-form-header">
         <button class="secondary-button" onclick="showPage('tasks')">← 課題一覧に戻る</button>
-        <h2>課題を追加</h2>
+        <h2>${task ? "課題を編集" : "課題を追加"}</h2>
         <p class="muted">必要な情報を入力してください。</p>
       </div>
 
-      <form class="task-form-card" onsubmit="submitTaskForm(event)">
+      <form class="task-form-card" onsubmit="submitTaskForm(event, ${editIndex === null ? 'null' : editIndex})">
         <label class="task-form-field">
           <span>課題名 <small>任意</small></span>
-          <input type="text" id="task-title" placeholder="例：夏休み課題">
+          <input type="text" id="task-title" placeholder="例：夏休み課題" value="${escapeHTML(task?.title || "")}">
         </label>
 
         <label class="task-form-field">
           <span>教科</span>
-          <input type="text" id="task-subject" list="task-subject-options" placeholder="教科を入力" required>
+          <input type="text" id="task-subject" list="task-subject-options" placeholder="教科を入力" value="${escapeHTML(task?.subject || "")}" required>
           <datalist id="task-subject-options">
             ${subjects.map(subject => `<option value="${escapeHTML(subject)}"></option>`).join("")}
           </datalist>
@@ -2058,31 +2070,32 @@ function renderTaskForm() {
 
         <label class="task-form-field">
           <span>課題の範囲</span>
-          <textarea id="task-range" rows="4" placeholder="例：4STEP P.20〜30" required></textarea>
+          <textarea id="task-range" rows="4" placeholder="例：4STEP P.20〜30" required>${escapeHTML(task?.range || "")}</textarea>
         </label>
 
         <label class="task-form-field">
           <span>提出期限</span>
-          <input type="date" id="task-due-date" value="${todayString()}">
+          <input type="date" id="task-due-date" value="${escapeHTML(task?.dueDate || todayString())}">
           <label class="task-no-deadline-option">
-            <input type="checkbox" id="task-no-deadline" onchange="toggleTaskNoDeadline(this.checked)">
+            <input type="checkbox" id="task-no-deadline" onchange="toggleTaskNoDeadline(this.checked)" ${noDeadline ? "checked" : ""}>
             <span>提出期限なし</span>
           </label>
         </label>
 
         <label class="task-form-field">
           <span>メモ <small>任意</small></span>
-          <textarea id="task-memo" rows="3" placeholder="補足事項など"></textarea>
+          <textarea id="task-memo" rows="3" placeholder="補足事項など">${escapeHTML(task?.memo || "")}</textarea>
         </label>
 
         <div class="task-form-actions">
           <button type="button" class="secondary-button" onclick="showPage('tasks')">キャンセル</button>
-          <button type="submit" class="primary-button">課題を登録</button>
+          <button type="submit" class="primary-button">${task ? "変更を保存" : "課題を登録"}</button>
         </div>
       </form>
     </div>
   `;
-  document.getElementById("page-title").textContent = "課題を追加";
+  toggleTaskNoDeadline(noDeadline);
+  document.getElementById("page-title").textContent = task ? "課題を編集" : "課題を追加";
 }
 
 function toggleTaskNoDeadline(noDeadline) {
@@ -2098,7 +2111,7 @@ function toggleTaskNoDeadline(noDeadline) {
   }
 }
 
-function submitTaskForm(event) {
+function submitTaskForm(event, editIndex = null) {
   event.preventDefault();
 
   const title = document.getElementById("task-title").value.trim();
@@ -2110,16 +2123,25 @@ function submitTaskForm(event) {
 
   if (!subject || !range || (!noDeadline && !dueDate)) return;
 
-  appData.tasks.push({
-    id: Date.now(),
+  const taskData = {
+    ...(editIndex !== null && appData.tasks[editIndex] ? appData.tasks[editIndex] : {}),
+    id: editIndex !== null && appData.tasks[editIndex] ? appData.tasks[editIndex].id : Date.now(),
     title,
     subject,
     range,
     dueDate: noDeadline ? "" : dueDate,
     noDeadline,
     memo,
-    status: "notStarted"
-  });
+    status: editIndex !== null && appData.tasks[editIndex]
+      ? appData.tasks[editIndex].status
+      : "notStarted"
+  };
+
+  if (editIndex !== null && appData.tasks[editIndex]) {
+    appData.tasks[editIndex] = taskData;
+  } else {
+    appData.tasks.push(taskData);
+  }
 
   saveData();
   showPage("tasks");

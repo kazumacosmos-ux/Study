@@ -2748,3 +2748,28 @@ textarea:focus {
     grid-column: 4;
   }
 }
+
+/* 課題の「提出期限なし」 */
+.task-no-deadline-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: fit-content;
+  color: #46506a;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.task-form-field .task-no-deadline-option input[type="checkbox"] {
+  width: 18px;
+  min-height: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  accent-color: #5969d9;
+}
+.task-form-field input[type="date"]:disabled {
+  background: #f0f2f6;
+  color: #8991a5;
+  cursor: not-allowed;
+}

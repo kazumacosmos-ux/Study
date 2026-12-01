@@ -1975,8 +1975,12 @@ function renderTasks(content) {
     .map((item, index) => ({ item, index }))
     .filter(entry => entry.item.status !== "completed")
     .sort((a, b) => {
-      const dateCompare = (a.item.dueDate || "").localeCompare(b.item.dueDate || "");
-      return dateCompare || a.index - b.index;
+      const aDue = a.item.dueDate || "";
+      const bDue = b.item.dueDate || "";
+      // 期限なしの課題は、期限ありの課題より後ろに表示する
+      if (!aDue && bDue) return 1;
+      if (aDue && !bDue) return -1;
+      return aDue.localeCompare(bDue) || a.index - b.index;
     });
 
   const completedTasks = appData.tasks
@@ -1988,7 +1992,7 @@ function renderTasks(content) {
       <div>
         <strong>${escapeHTML(item.title || item.range || "課題")}</strong>
         <div class="muted">
-          ${escapeHTML(item.subject || "未分類")} ・ 期限：${escapeHTML(item.dueDate || "未設定")}
+          ${escapeHTML(item.subject || "未分類")} ・ 期限：${item.dueDate ? escapeHTML(item.dueDate) : "なし"}
         </div>
         ${item.range ? `<div class="task-range-preview">${escapeHTML(item.range).replace(/\n/g, "<br>")}</div>` : ""}
         ${item.memo ? `<div class="muted task-memo-preview">${escapeHTML(item.memo).replace(/\n/g, "<br>")}</div>` : ""}
@@ -2059,7 +2063,11 @@ function renderTaskForm() {
 
         <label class="task-form-field">
           <span>提出期限</span>
-          <input type="date" id="task-due-date" value="${todayString()}" required>
+          <input type="date" id="task-due-date" value="${todayString()}">
+          <label class="task-no-deadline-option">
+            <input type="checkbox" id="task-no-deadline" onchange="toggleTaskNoDeadline(this.checked)">
+            <span>提出期限なし</span>
+          </label>
         </label>
 
         <label class="task-form-field">
@@ -2077,6 +2085,19 @@ function renderTaskForm() {
   document.getElementById("page-title").textContent = "課題を追加";
 }
 
+function toggleTaskNoDeadline(noDeadline) {
+  const dueDateInput = document.getElementById("task-due-date");
+  if (!dueDateInput) return;
+
+  dueDateInput.disabled = noDeadline;
+  dueDateInput.required = !noDeadline;
+  if (noDeadline) {
+    dueDateInput.value = "";
+  } else if (!dueDateInput.value) {
+    dueDateInput.value = todayString();
+  }
+}
+
 function submitTaskForm(event) {
   event.preventDefault();
 
@@ -2084,16 +2105,18 @@ function submitTaskForm(event) {
   const subject = document.getElementById("task-subject").value.trim();
   const range = document.getElementById("task-range").value.trim();
   const dueDate = document.getElementById("task-due-date").value;
+  const noDeadline = document.getElementById("task-no-deadline").checked;
   const memo = document.getElementById("task-memo").value.trim();
 
-  if (!subject || !range || !dueDate) return;
+  if (!subject || !range || (!noDeadline && !dueDate)) return;
 
   appData.tasks.push({
     id: Date.now(),
     title,
     subject,
     range,
-    dueDate,
+    dueDate: noDeadline ? "" : dueDate,
+    noDeadline,
     memo,
     status: "notStarted"
   });
